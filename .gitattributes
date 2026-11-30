@@ -1,0 +1,9 @@
+# Everything is checked out with LF on every OS. Scripts and benchmark programs run inside Linux
+# containers, and CRLF breaks bash ("\r: command not found") and changes program output.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.pdf binary
+*.safetensors binary
+*.bin binary

@@ -16,5 +16,7 @@
     "note": "fine tuned on Rosetta Code pairs"
   },
   "decoding": {"temperature": 0, "max_new_tokens": 2048, "seed": 0},
-  "prompt": {"file": "pipeline/prompts/v1.md", "sha256": null}
+  "prompt": {"file": "pipeline/prompts/v1.md", "sha256": "f9ceca1d24c6e998a46c32867c43d32922378a6d064c75f0e4933f2d3041817d",
+             "note": "base01 ran with the earlier bytes (U+2026 instead of ... in three rule lines), sha256 768247f96d96faa515d881c82c555cc9d8e727623687707cf218d58456366d42"},
+  "outcome": "finetune NO-GO (Nov 30): finetune01 passed 0/450; base01 is the primary run. See MODEL.md section 5a."
 }

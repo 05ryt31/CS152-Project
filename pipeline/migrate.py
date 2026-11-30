@@ -33,7 +33,13 @@ RETRIES = 3
 
 
 def load_json(path: Path) -> dict:
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_lf(path: Path, text: str) -> None:
+    """UTF-8 with LF line endings on every OS: the generated files run inside Linux containers."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
 
 
 def select_pairs(matrix: dict, pairs_arg: str | None, priority: int | None) -> list[dict]:
@@ -69,7 +75,7 @@ def prompt_fields(problem_id: str, src: str, tgt: str, source: Path, run_id: str
         "source_fence": langs[src]["fence"],
         "target_fence": langs[tgt]["fence"],
         "source_filename": source.name,
-        "source_code": source.read_text(),
+        "source_code": source.read_text(encoding="utf-8"),
         "target_filename": target_filename(problem_id, tgt, langs),
         "java_package": package,
         "java_class": to_java_class(problem_id),
@@ -107,7 +113,7 @@ def run_one(problem_dir: Path, pair: dict, run_dir: Path, template, matrix: dict
     out_dir.mkdir(parents=True, exist_ok=True)
     if source is None:
         meta.update(status="skipped", reason="no_source")
-        meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+        write_lf(meta_path, json.dumps(meta, indent=2) + "\n")
         return "skipped: no_source"
 
     fields = prompt_fields(problem_id, src, tgt, source, run_dir.name, langs)
@@ -118,16 +124,16 @@ def run_one(problem_dir: Path, pair: dict, run_dir: Path, template, matrix: dict
                 duration_s=round(time.time() - started, 1))
     if reply is None:
         meta.update(status="error", error=error)
-        meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+        write_lf(meta_path, json.dumps(meta, indent=2) + "\n")
         return f"error: {error}"
 
     code, how = extract_code(reply.text, langs[tgt]["fence"])
-    (out_dir / fields["target_filename"]).write_text(code)
+    write_lf(out_dir / fields["target_filename"], code)
     tests = problem_dir / "tests.json"
     if tests.exists():
         shutil.copy(tests, out_dir / "tests.json")
     meta.update(status="ok", model=reply.model, usage=reply.usage, extraction=how, raw_response=reply.text)
-    meta_path.write_text(json.dumps(meta, indent=2) + "\n")
+    write_lf(meta_path, json.dumps(meta, indent=2) + "\n")
     return f"ok ({how}, {meta['duration_s']}s)"
 
 

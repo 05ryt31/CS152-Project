@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import json
 import re
 import subprocess
@@ -31,9 +32,12 @@ def harness_scores(pair_dir: Path, tgt: str) -> dict:
     with tempfile.NamedTemporaryFile(suffix=".txt", delete=False) as tmp:
         report = Path(tmp.name)
     rel = pair_dir.resolve().relative_to(ROOT).as_posix()
-    subprocess.run(["sh", "./run_harness.sh", "-f", rel, "-r", report.as_posix()], cwd=HARNESS,
+    # Windows: "sh" is Git Bash (a bare "bash" can resolve to WSL). Elsewhere "sh" may be dash, which
+    # cannot run the harness's bash arrays, so use bash explicitly.
+    shell = "sh" if os.name == "nt" else "bash"
+    subprocess.run([shell, "./run_harness.sh", "-f", rel, "-r", report.as_posix()], cwd=HARNESS,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
-    text = report.read_text() if report.exists() else ""
+    text = report.read_text(encoding="utf-8") if report.exists() else ""
     report.unlink(missing_ok=True)
     block = re.search(rf"^{CATEGORY[tgt]}\n(.*?)^Skipped: ", text, flags=re.M | re.S)
     if not block:
@@ -51,7 +55,7 @@ def harness_scores(pair_dir: Path, tgt: str) -> dict:
 def collect(run_dir: Path) -> list[dict]:
     rows = []
     for meta_path in sorted(run_dir.glob("*/*/meta.json")):
-        meta = json.loads(meta_path.read_text())
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
         row = {k: meta.get(k, "") for k in ("run_id", "problem", "src", "tgt", "group", "priority", "status",
                                                "extraction", "duration_s", "model")}
         usage = meta.get("usage") or {}
@@ -89,8 +93,8 @@ def main(argv: list[str] | None = None) -> int:
     rows = collect(run_dir)
     out = args.out or ROOT / "results" / f"{args.run_id}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
-    with out.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS)
+    with out.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     summarize(rows)

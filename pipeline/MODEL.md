@@ -120,6 +120,35 @@ states the switch and the reason. Fallback runs use the same pipeline; only `ada
 Either way, the model used for the final matrix is frozen on Nov 2 and the intra-paradigm pairs from M2 are
 re-run under it so the whole matrix shares one model.
 
+## 5a. Outcome (recorded Nov 30): NO-GO, base model is the primary result
+
+The adapter (`ellm135/lost-across-paradigms` @ `2ac817dd`, QLoRA on about 4,500 Rosetta Code pairs) trained to
+completion, but run `finetune01` passed **0 of 450** translations (compile/load success 10-18% by target
+family), against 48% intra-paradigm and 24% inter-paradigm pass rates for the base model in run `base01`.
+Criterion 2 above fails, so the finetuned model is NO-GO.
+
+Cause: each training example pairs our v1 prompt (read stdin, reproduce the source program's exact stdout) with a
+*different* Rosetta Code solution of the same task, which usually does neither. The model learned to write short
+Rosetta-style solutions and to ignore the I/O contract. Its outputs still score high on the style rubric (302 of
+450 at 12/12), which makes finetune01 a useful negative result for RQ2 but unusable for RQ1 and RQ3. The flaw is
+in the dataset choice recommended in section 3: same-task Rosetta solutions are not behaviour-preserving
+translations.
+
+What the report uses:
+
+| Run | Model | Prompt (sha256) | Role |
+|---|---|---|---|
+| `base01` | Qwen2.5-Coder-7B-Instruct, 4-bit, no adapter, zero-shot | `768247f9…` | Primary results (RQ1-RQ4) |
+| `finetune01` | same + adapter `ellm135/lost-across-paradigms` | `f9ceca1d…` | Negative result for the finetuning intervention |
+
+Deviations from the plan above, to state in the report:
+
+- The fallback was meant to be base model + 3-shot; `base01` is zero-shot. There was no time to add the 3-shot run.
+- The two runs used prompt files that differ only in three rule lines, where `…` (U+2026) was replaced with
+  `...` so the file reads identically on Windows. `base01` ran before that edit, `finetune01` after it.
+  The current `prompts/v1.md` is the `...` version.
+- The adapter lives on Ellen's Hugging Face account rather than `05ryt31/lost-across-paradigms`.
+
 ## 6. Open decisions
 
 - [x] Base model: Qwen2.5-Coder-7B-Instruct, dense 7B (decided Oct 15)

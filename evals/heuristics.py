@@ -77,7 +77,7 @@ def scan_code(file_path: Path, language: str) -> dict:
 def collect(run_dir: Path) -> dict:
     data = {}
     for meta_path in sorted(run_dir.glob("*/*/meta.json")):
-        meta = json.loads(meta_path.read_text())
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
         
         data.setdefault(meta["problem"], [])
         item = {
