@@ -19,3 +19,7 @@ p01_rle,java,scheme,2,2,0,1,0,0
 ```
 
 Do not add columns; this CSV is intended to be the raw output. [evals/aggregate.py](./aggregate.py) will analyze the results.
+
+## Inter-rater check
+
+`python evals/interrater.py sample --run-id base01` draws a stratified sample (15 per target paradigm family) into `{run_id}_rubric_rater2.csv`. The second rater fills `item1`-`item6` from the code at `file`, without opening `{run_id}_rubric.csv`. Then `python evals/interrater.py kappa --run-id base01` prints quadratic-weighted Cohen's kappa per item and on the total.
