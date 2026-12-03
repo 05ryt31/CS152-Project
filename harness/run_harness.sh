@@ -119,12 +119,12 @@ FILES=("${PYTHON_FILE}" "${JAVASCRIPT_FILE}" "${JAVA_FILE}" "${SCHEME_FILE}" "${
 python3 - "${CASES_DIR}" "${TEST_DIR}/tests.json" <<'PY' > "${CASES_DIR}/index.tsv"
 import json, sys
 d = sys.argv[1]
-with open(sys.argv[2]) as f:
+with open(sys.argv[2], encoding="utf-8") as f:
     tests = json.load(f)
 for i, t in enumerate(tests):
     for key, ext in (("input", "in"), ("output", "out")):
         value = t[key].replace("\r", "")
-        with open(f"{d}/{i}.{ext}", "w", newline="\n") as f:
+        with open(f"{d}/{i}.{ext}", "w", encoding="utf-8", newline="\n") as f:
             f.write(value + "\n" if value else "")
     print(f"{i}\t{t['name']}")
 PY

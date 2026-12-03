@@ -21,7 +21,7 @@ class Template:
 
 
 def load_template(path: Path) -> Template:
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     rules_section = _section(text, "## Target rules")
     rules = {}
     for heading in re.findall(r"^### (\w+)\s*$", rules_section, flags=re.M):
@@ -35,7 +35,7 @@ def load_template(path: Path) -> Template:
     )
 
 def load_ruleless_template(path: Path) -> Template:
-    text = path.read_text()
+    text = path.read_text(encoding="utf-8")
     return Template(
         version=path.stem,
         sha256=hashlib.sha256(text.encode()).hexdigest(),

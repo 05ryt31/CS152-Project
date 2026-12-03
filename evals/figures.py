@@ -70,8 +70,8 @@ def draw_heatmaps(run_dir: Path, run_id: str):
     The resulting heatmaps will be saved to the given `run_dir`.
     """
     with (
-        open(run_dir / f"{run_id}_aggregate.csv", mode="r") as aggregate_csv,
-        open(ROOT / "pipeline" / "matrix.json", mode="r") as matrix_data
+        open(run_dir / f"{run_id}_aggregate.csv", mode="r", encoding="utf-8", newline="") as aggregate_csv,
+        open(ROOT / "pipeline" / "matrix.json", mode="r", encoding="utf-8") as matrix_data
     ):
         rows = csv.DictReader(aggregate_csv)
         matrix = json.load(matrix_data)

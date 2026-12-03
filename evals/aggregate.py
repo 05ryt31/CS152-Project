@@ -37,10 +37,10 @@ def collect(run_dir: Path, csvs_dir: Path, run_id: str) -> tuple[dict, dict]:
     extra_json_dict)`.
     """
     with (
-        open(ROOT / "pipeline" / "matrix.json", mode="r") as matrix_data,
-        open(csvs_dir / f"{run_id}.csv", mode="r") as test_results_data,
-        open(csvs_dir / f"{run_id}_heuristics.json", mode="r") as heuristics_data,
-        open(csvs_dir / f"{run_id}_rubric.csv", mode="r") as rubric_data
+        open(ROOT / "pipeline" / "matrix.json", mode="r", encoding="utf-8") as matrix_data,
+        open(csvs_dir / f"{run_id}.csv", mode="r", encoding="utf-8", newline="") as test_results_data,
+        open(csvs_dir / f"{run_id}_heuristics.json", mode="r", encoding="utf-8") as heuristics_data,
+        open(csvs_dir / f"{run_id}_rubric.csv", mode="r", encoding="utf-8", newline="") as rubric_data
     ):
         matrix = json.load(matrix_data)
         test_results = csv.DictReader(test_results_data)
@@ -67,11 +67,11 @@ def collect(run_dir: Path, csvs_dir: Path, run_id: str) -> tuple[dict, dict]:
             heuristics_item = next((h for h in heuristics[row["problem"]] if h["src"] == row["src"] and h["tgt"] == row["tgt"]), None)
             row["heuristic_count"] = sum([v for v in list(heuristics_item["counts"].values())])
 
-            with open(run_dir / "raw" / run_id / row["problem"] / f"{row['src']}_to_{row['tgt']}" / "meta.json") as meta_file:
+            with open(run_dir / "raw" / run_id / row["problem"] / f"{row['src']}_to_{row['tgt']}" / "meta.json", encoding="utf-8") as meta_file:
                 meta = json.load(meta_file)
                 with (
-                    open(ROOT / "benchmark" / row["problem"] / meta["target_file"]) as benchmark_file,
-                    open(run_dir / "raw" / run_id / row["problem"] / f"{row['src']}_to_{row['tgt']}" / meta["target_file"]) as generated_file
+                    open(ROOT / "benchmark" / row["problem"] / meta["target_file"], encoding="utf-8") as benchmark_file,
+                    open(run_dir / "raw" / run_id / row["problem"] / f"{row['src']}_to_{row['tgt']}" / meta["target_file"], encoding="utf-8") as generated_file
                 ):
                     generated_lines = [line.strip() for line in generated_file if line.strip()]
                     original_lines = [line.strip() for line in benchmark_file if line.strip()]
@@ -109,13 +109,13 @@ def main(argv: list[str] | None = None) -> int:
     rows, extra = collect(run_dir, csvs_dir, args.run_id)
     out_csv = args.out_csv or ROOT / "results" / f"{args.run_id}_analysis" / f"{args.run_id}_aggregate.csv"
     out_csv.parent.mkdir(parents=True, exist_ok=True)
-    with out_csv.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+    with out_csv.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=CSV_FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
 
     out_extra = args.out_extra or ROOT / "results" / f"{args.run_id}_analysis" / f"{args.run_id}_extra.json"
-    with out_extra.open("w", newline="") as f:
+    with out_extra.open("w", encoding="utf-8") as f:
         json.dump(extra, f, indent=4)
 
     print(f"\nCSV: wrote {out_csv} ({len(rows)} rows)")

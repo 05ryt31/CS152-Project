@@ -41,3 +41,10 @@ Languages with no program in the folder are reported as SKIPPED automatically, s
 - Prolog: the entry predicate has arity 0 and is named after the file (`smoke_io.pl` defines `smoke_io/0`); the
   runner calls `swipl -s <file> -g <name> -t halt`.
 - Python: a `*_requirements.txt` in the folder is pip-installed before the run; it is optional.
+
+## Windows
+
+Run the harness from **Git Bash** with Docker Desktop (or another Docker engine) running. The repository's
+`.gitattributes` checks every file out with LF line endings, so scripts and benchmark programs behave the same as
+on macOS and Linux; do not override it with `core.autocrlf=true`. `pipeline/collect.py` starts the harness with
+`sh` on Windows (Git Bash) and `bash` elsewhere, and every Python script reads and writes UTF-8 explicitly.
