@@ -3,57 +3,159 @@
 Evaluating LLM-based code migration within and between programming paradigms.
 CS 152 (Programming Paradigms), SJSU, Fall 2026. Authors: Ellen Moon, Ryuto Kawabata.
 
+We translate 15 benchmark problems along all 30 directed pairs of six languages (Python, JavaScript, Java,
+Scheme, Haskell, Prolog) with Qwen2.5-Coder-7B-Instruct, then score each translation for correctness (tests run in
+Docker), idiomaticity (a manual rubric plus static heuristics), and size. A paradigm advisor recommends a target
+paradigm per problem, and we compare its picks with ours and with the empirical results.
+
+## Results at a glance
+
+| Run | Model | Translations | Mean pass rate | Compiled | Mean rubric |
+|---|---|---|---|---|---|
+| `base01` (primary) | Qwen2.5-Coder-7B-Instruct, 4-bit NF4, zero-shot, greedy | 450 | 0.31 | 213 / 450 | 0.88 |
+| `finetune01` | same + QLoRA adapter on Rosetta Code pairs | 450 | 0 full passes, 8 partial | 53 / 450 | 0.96 |
+
+- Write-ups: `results/base01_analysis/base01_ANALYSIS.md` and `results/finetune01_analysis/finetune01_ANALYSIS.md`.
+- Heatmaps: the `*.png` files in the same folders.
+- Advisor comparison: `results/advisor/base01/COMPARISON.md`.
+- Fine-tuning outcome (NO-GO): `pipeline/model.lock.json` and `pipeline/MODEL.md`.
+
+## Layout
+
+```
+benchmark/   15 problems: SPEC.md, tests.json, and a reference program in each of the six languages
+harness/     Docker runners for the six languages (run_harness.sh); ENVIRONMENT.md lists the versions
+pipeline/    prompt template (prompts/v1.md), matrix.json, migrate.py (translate), collect.py (score with harness)
+pipeline/data/  Rosetta Code training data (train.jsonl, validation.jsonl) and the script that built it
+eval/rubrics/   idiomaticity rubrics, one per paradigm family
+evals/       heuristics.py, aggregate.py, figures.py, interrater.py; RUBRICS.md documents the rubric CSV
+advisor/     paradigm advisor (advisor.py), our own picks (OPTIMAL.md), compare.py (RQ4)
+notebooks/   Colab notebooks for inference, the matrix run, fine tuning, and the advisor
+results/     raw/<run>/ (every generated program + meta.json), <run>_analysis/ (CSVs, JSON, figures), advisor/<run>/
+```
+
+## Requirements
+
+| What | Needed for | Version used |
+|---|---|---|
+| Python 3.10+ (stdlib only) | every script except figures and generation | 3.14 |
+| `matplotlib`, `seaborn`, `pandas` | `evals/figures.py` | |
+| Docker with Compose v2, and `bash` | running the tests (harness, `collect.py`) | |
+| GPU with about 15 GB (Colab T4 is enough), `transformers>=4.45,<5`, `accelerate`, `peft`, `bitsandbytes` | generating translations or advisor answers | |
+
+The harness images pin each language runtime:
+
+| Language | Runtime |
+|---|---|
+| Python | 3.14.7 |
+| JavaScript | Node 26.10 |
+| Java | Temurin JDK 25 |
+| Scheme | CHICKEN 5.3.0 |
+| Haskell | GHC 9.14.1 |
+| Prolog | SWI-Prolog 10.0.2 |
+
+On Windows, use Git Bash with Docker Desktop, and keep the repository's LF line endings. See
+`harness/EXECUTION.md`.
+
+Run every command from the repository root.
+
+## Reproducing the results
+
+All raw outputs are committed, so each level below can start from the files that the level before it produced.
+Use `--run-id finetune01` in place of `base01` for the fine-tuned run.
+
+### 1. Analysis only (no GPU, no Docker)
+
+Rebuilds the aggregate CSV, statistics, and figures from the committed test results, rubric scores, and generated
+programs.
+
+```bash
+python evals/heuristics.py --run-id base01   # -> results/base01_analysis/base01_heuristics.json
+python evals/aggregate.py --run-id base01    # -> base01_aggregate.csv, base01_extra.json
+pip install matplotlib seaborn pandas
+python evals/figures.py --run-id base01      # -> base01_{language,paradigm}_*.png
+python advisor/compare.py --advisor-run base01 --eval-run base01   # -> results/advisor/base01/COMPARISON.md
+python advisor/write_table.py --run-id base01                      # -> results/advisor/base01/SUMMARY.md
+```
+
+`aggregate.py` reads three inputs from `results/base01_analysis/`:
+
+| File | What it holds | Where it comes from |
+|---|---|---|
+| `base01.csv` | test results | step 2 |
+| `base01_heuristics.json` | static heuristics | `evals/heuristics.py` above |
+| `base01_rubric.csv` | manual rubric scores | scored by hand; the format is in `evals/RUBRICS.md` |
+
+### 2. Re-run the tests (Docker)
+
+Runs every generated program in `results/raw/base01/` against its `tests.json`.
+
+```bash
+cd harness && ./run_harness.sh -f harness/tests/smoke_hello_world && cd ..   # smoke test: all six runtimes
+python pipeline/collect.py --run-id base01 --out results/base01_analysis/base01.csv
+```
+
+Pass `--out` as shown. Without it, `collect.py` writes `results/base01.csv`, which `aggregate.py` does not read.
+The first run builds the Docker images, which takes a while.
+
+### 3. Regenerate the translations (GPU)
+
+Run `notebooks/02_run_matrix.ipynb` on Colab, or run the command directly on a machine with a GPU:
+
+```bash
+pip install "transformers>=4.45,<5" accelerate peft bitsandbytes
+python pipeline/test_pipeline.py    # self-check of the prompt and extraction code, no model needed
+python pipeline/migrate.py --run-id base01 --problems-dir benchmark --backend hf --load-4bit
+python pipeline/migrate.py --run-id finetune01 --problems-dir benchmark --backend hf --load-4bit --adapter
+```
+
+- With no `--priority` or `--pairs`, the run covers all 30 pairs of `pipeline/matrix.json` for 15 problems, which is
+  450 translations.
+- Output goes to `results/raw/<run_id>/<problem>/<src>_to_<tgt>/`. The run is resumable: a pair folder whose
+  `meta.json` has status `ok` is skipped.
+- On Colab, pass `--results-dir` pointing at Drive, then copy the run folder into `results/raw/`.
+- The model, model revision, adapter revision, and decoding settings (temperature 0, 2,048 new tokens, seed 0) are
+  pinned in `pipeline/model.lock.json`.
+- The run id becomes part of a Java package name, so it must match `[a-z][a-z0-9_]*`.
+
+`base01` used an earlier version of `prompts/v1.md` that differed only in three characters (U+2026 instead of
+`...`). Its hash is recorded in `model.lock.json`. Greedy decoding on a GPU is not guaranteed to be bit-identical
+across hardware and library versions, so regenerated programs can differ slightly from the committed ones.
+
+### 4. Re-run the advisor (GPU)
+
+```bash
+python advisor/advisor.py --run-id base01 --problems-dir benchmark --backend hf --load-4bit
+python advisor/advisor.py --run-id finetune01 --problems-dir benchmark --backend hf --load-4bit --adapter
+```
+
+Output goes to `results/advisor/<run_id>/<problem>/response.json`. On Colab, use `notebooks/04_run_advisor.ipynb`.
+Then run `compare.py` and `write_table.py` from step 1.
+
+### 5. Rebuild the training data and adapter (optional)
+
+```bash
+pip install datasets
+python pipeline/rosetta_write.py   # -> pipeline/data/train.jsonl (4,500) and validation.jsonl (480)
+```
+
+Then train with `notebooks/03_fine_tune.ipynb` (QLoRA with Unsloth on a Colab T4, about 5 to 6 hours). The adapter
+used for `finetune01` is `ellm135/lost-across-paradigms` on Hugging Face, at the revision pinned in
+`model.lock.json`. The Rosetta Code data comes from the `christopher/rosetta-code` dataset (GFDL).
+
+### Inter-rater check (optional)
+
+The rubric was scored by a single rater. `evals/interrater.py` supports a second, blind rater:
+
+1. A stratified sample of 45 translations is already in `results/base01_analysis/base01_rubric_rater2.csv`. It was
+   drawn with `python evals/interrater.py sample --run-id base01`.
+2. The second rater fills in `item1`–`item6` without looking at `base01_rubric.csv`.
+3. Compute the weighted kappa:
+
+```bash
+python evals/interrater.py kappa --run-id base01
+```
+
+## Links
+
 Proposal: `CS_152_Project_Proposal.pdf` (Canvas). Task board: [CS152 Kanban](https://github.com/users/05ryt31/projects/5).
-
-## Roadmap
-
-Course dates that drive the plan: Exam 1 Oct 8, mid-semester check-in Oct 22 (10 %, recorded video + per-student docs),
-Exam 2 Nov 19, presentations Nov 24 / Dec 1 / Dec 3 (50 %), technical report Dec 3 (30 %).
-
-| Milestone | Weeks | Dates | Goal | Exit criteria |
-|---|---|---|---|---|
-| [M1 Foundation](https://github.com/05ryt31/CS152-Project/milestone/1) | 6-8 | Sep 22 - Oct 5 | Benchmark, harness, frozen prompt/model config, pipeline skeleton | Harness runs Python references in all 6 runtimes; `MODEL.md`, `prompts/v1.md`, `matrix.json` committed |
-| [M2 Intra-paradigm + check-in](https://github.com/05ryt31/CS152-Project/milestone/2) | 8-10 | Oct 6 - Oct 22 | First results, rubrics, check-in | Intra-paradigm matrix produced; rubrics v1 drafted; check-in video + docs submitted Oct 22 |
-| [M3 Inter-paradigm + advisor](https://github.com/05ryt31/CS152-Project/milestone/3) | 10-13 | Oct 16 - Nov 16 | Finetune (or fallback), full matrix, manual scoring, advisor | Every pair in `matrix.json` run and scored; advisor evaluated; done before Exam 2 |
-| [M4 Analysis + deliverables](https://github.com/05ryt31/CS152-Project/milestone/4) | 14-16 | Nov 17 - Dec 3 | RQ1-RQ4 answers, slides, report, release | Slides by Nov 20, report draft Nov 28, final Dec 3 |
-
-### Week-by-week
-
-| Week | Dates | Focus | Course context |
-|---|---|---|---|
-| 6 | Sep 22 - 28 | Decide: problem list, test format, Scheme impl, model + fallback. Repo skeleton, runtime env. | Paradigms basics; Assignment 2 set |
-| 7 | Sep 29 - Oct 5 | Python references + tests. Harness core + 6 runners. Prompt template, matrix, pipeline smoke test. | Assignment 2 due Sep 29; Quiz 2 Oct 1 |
-| 8 | Oct 6 - 12 | Light week (Exam 1 Oct 8). Run intra-paradigm pairs. Draft rubrics. Start check-in doc. | Exam 1 Oct 8 |
-| 9 | Oct 13 - 19 | Aggregation script, first heatmap. Check-in slides draft by Oct 19; register for Oct 22 event. | Lambda calculus |
-| 10 | Oct 20 - 26 | Record check-in video by Oct 21; submit video + Career-Connect + event reflection Oct 22. Finetuning run, static heuristics. | Scheme; Assignment 3 set; check-in due Oct 22 |
-| 11 | Oct 27 - Nov 2 | Finetune go/no-go by Oct 31. Begin inter-paradigm runs. | Haskell; Assignment 3 due Oct 29 |
-| 12 | Nov 3 - 9 | Finish inter-paradigm runs. Inter-rater scoring sample, kappa, rubric fixes. | Functional Python; Quiz 3; Assignment 4 set |
-| 13 | Nov 10 - 16 | Score remaining outputs. Advisor prototype + evaluation. Failure taxonomy. | Functional JS; Assignment 4 due Nov 12 |
-| 14 | Nov 17 - 23 | Light week (Exam 2 Nov 19). Final analysis, slides draft by Nov 20. | Prolog Nov 17; Quiz 4; Exam 2 |
-| 15 | Nov 24 - 30 | Presentation (if Nov 24). Report writing. | Thanksgiving Nov 26 |
-| 16 | Dec 1 - 3 | Presentation (Dec 1 or 3). Report final Dec 3. Release tag. | Report due Dec 3 |
-
-### Risks
-
-- **Finetuning** is the largest unknown. Decide compute and method by Oct 5 (#13); hard fallback to base model + few-shot on Oct 31 (#25).
-- **Source programs in five non-Python languages** could be ~100 programs. Decide the hybrid strategy in #7 before writing any.
-- **Manual rubric scoring** scales with outputs x raters. Cap the overlap sample at ~20 % and use static heuristics (#21) for the rest.
-- Weeks 8 and 14 hold exams; nothing critical is scheduled there.
-
-## Division of work
-
-To be decided by the team. The proposal suggests: Ellen leads the test harness and Scheme/Haskell rubrics;
-Ryuto leads the migration pipeline, Prolog rubric, and advisor; benchmark design, analysis, and report are shared.
-Each issue carries a "Suggested lead" line based on this.
-
-## Layout (planned)
-
-```
-benchmark/   problem specs, reference programs, tests.json per problem
-harness/     runner core + one adapter per language
-pipeline/    prompt templates, matrix.json, migration batch runner, MODEL.md
-eval/        rubrics, static heuristics, scoring sheets
-advisor/     paradigm advisor prototype
-results/     raw outputs (by run id) and aggregated CSV/figures
-report/      check-in, slides, technical report
-```
